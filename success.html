@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Order Confirmed — Vaani Straps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a href="index.html" class="brand"><img src="images/vaani-icon.jpeg" alt="" class="brand-icon">Vaani Straps</a>
+    <button class="nav-toggle" aria-label="Toggle menu">&#9776;</button>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="products.html">Collections</a></li>
+      <li><a href="about.html">About Us</a></li>
+      <li><a href="cart.html" class="cart-link">Cart <span class="cart-count" id="cart-count">0</span></a></li>
+    </ul>
+  </div>
+</nav>
+
+<section class="cart-section">
+  <div class="wrap">
+    <div class="cart-empty">
+      <span class="eyebrow">Thank You</span>
+      <h1 style="margin: 14px 0 18px;">Your order is confirmed</h1>
+      <p>We've received your order and payment. A confirmation email is on its way, and we'll be in touch once it ships.</p>
+      <div class="btn-row" style="justify-content: center; margin-top: 28px;">
+        <a href="products.html" class="btn btn-primary">Keep Shopping</a>
+        <a href="index.html" class="btn btn-outline">Back Home</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <h4>Vaani Straps</h4>
+        <p class="tagline">Straps that deserve to be seen.</p>
+        <p>Fashion accessories made to be worn, not just displayed.</p>
+      </div>
+      <div>
+        <h4>Shop</h4>
+        <a href="products.html">All Products</a>
+        <a href="about.html">About Us</a>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <a href="mailto:vaanistraps@gmail.com">vaanistraps@gmail.com</a>
+        <a href="https://instagram.com/vaani.straps" target="_blank" rel="noopener">@vaani.straps</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2026 Vaani Straps. All rights reserved.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // The cart was already paid for and confirmed by Stripe — clear it so it
+  // doesn't linger in the browser and get accidentally re-ordered.
+  try { localStorage.removeItem('vaani_cart_v1'); } catch (e) {}
+</script>
+<script src="script.js"></script>
+</body>
+</html>
