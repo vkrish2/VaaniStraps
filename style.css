@@ -729,6 +729,36 @@ footer {
   border-radius: var(--radius);
 }
 
+.sizing-table-wrap { margin-top: 32px; }
+.sizing-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--card);
+}
+.sizing-table th,
+.sizing-table td {
+  padding: 14px 20px;
+  text-align: center;
+  border-bottom: 1px solid var(--card-line);
+}
+.sizing-table th {
+  font-family: 'Manrope', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ivory-dim);
+  background: var(--bg-deep);
+}
+.sizing-table td:first-child {
+  font-family: 'Fraunces', serif;
+  font-weight: 700;
+  color: var(--brass-bright);
+}
+.sizing-table tr:last-child td { border-bottom: none; }
+
 /* ---------- Arm Cuffs hero (model shot above the color options) ---------- */
 .arm-cuff-hero {
   max-width: 360px;

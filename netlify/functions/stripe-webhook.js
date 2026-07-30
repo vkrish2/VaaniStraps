@@ -34,10 +34,17 @@ exports.handler = async (event) => {
       expand: ['customer_details'],
     });
 
+    // Pull the purchased items straight from Stripe's own record of the
+    // session rather than round-tripping our own JSON through metadata —
+    // metadata values cap at 500 characters, so a cart with enough distinct
+    // items would silently truncate mid-JSON and fail to parse.
+    const lineItems = await stripe.checkout.sessions.listLineItems(session.id, { limit: 100 });
+
     const shippingAddress =
       fullSession.shipping_details?.address || fullSession.customer_details?.address;
 
     const order = {
+      orderNumber: fullSession.metadata?.orderNumber || '',
       stripeSessionId: fullSession.id,
       createdAt: new Date().toISOString(),
       amountTotal: (fullSession.amount_total / 100).toFixed(2),
@@ -46,7 +53,11 @@ exports.handler = async (event) => {
       customerEmail: fullSession.customer_details?.email || '',
       customerPhone: fullSession.customer_details?.phone || '',
       shippingAddress: formatAddress(shippingAddress),
-      items: safeParseCart(fullSession.metadata?.cart),
+      items: lineItems.data.map((li) => ({
+        description: li.description,
+        quantity: li.quantity,
+        lineTotal: (li.amount_total / 100).toFixed(2),
+      })),
     };
 
     await saveOrder(order);
@@ -67,14 +78,6 @@ function formatAddress(address) {
     .join(', ');
 }
 
-function safeParseCart(raw) {
-  try {
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
 /* ---------------------------------------------------------------------
    Order storage.
 
@@ -89,8 +92,12 @@ function safeParseCart(raw) {
      AIRTABLE_TABLE_NAME — e.g. "Orders"
 
    Expected Airtable columns (exact names, case-sensitive):
-     Stripe Session ID | Customer Name | Email | Phone |
-     Shipping Address | Items | Total | Currency | Created At
+     Order Number | Stripe Session ID | Customer Name | Email | Phone |
+     Shipping Address | Items | Total | Currency | Created At |
+     Status | Tracking Number
+
+   Status is set to "New" on creation. Update it (and Tracking Number)
+   by hand in Airtable as orders are packed and shipped.
 --------------------------------------------------------------------- */
 async function saveOrder(order) {
   const url = `https://api.airtable.com/v0/${process.env.AIRTABLE_BASE_ID}/${encodeURIComponent(
@@ -105,6 +112,7 @@ async function saveOrder(order) {
     },
     body: JSON.stringify({
       fields: {
+        'Order Number': order.orderNumber,
         'Stripe Session ID': order.stripeSessionId,
         'Customer Name': order.customerName,
         Email: order.customerEmail,
@@ -114,6 +122,7 @@ async function saveOrder(order) {
         Total: order.amountTotal,
         Currency: order.currency,
         'Created At': order.createdAt,
+        Status: 'New',
       },
     }),
   });

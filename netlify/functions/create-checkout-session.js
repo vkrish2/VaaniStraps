@@ -1,6 +1,14 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { PRICES } = require('./_lib/prices');
 
+// Short human-friendly code (e.g. "VS-K2AZQ8XM") generated before checkout
+// so the same order can be found by eye in both Stripe and Airtable.
+function generateOrderNumber() {
+  const time = Date.now().toString(36).toUpperCase();
+  const rand = Math.random().toString(36).slice(2, 4).toUpperCase();
+  return `VS-${time}${rand}`;
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, body: 'Method Not Allowed' };
@@ -40,22 +48,14 @@ exports.handler = async (event) => {
       };
     });
 
-    // Stash a compact copy of the cart on the session so the webhook can
-    // log exactly what was ordered (name + size + qty) without re-deriving
-    // it from Stripe's line items later.
-    const cartSummary = items.map((i) => ({
-      name: i.name,
-      size: i.size || 'S',
-      qty: Math.max(1, Math.min(20, parseInt(i.qty, 10) || 1)),
-    }));
-
     const siteUrl = process.env.SITE_URL || `https://${event.headers.host}`;
+    const orderNumber = generateOrderNumber();
 
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items,
       metadata: {
-        cart: JSON.stringify(cartSummary).slice(0, 500), // Stripe metadata values cap at 500 chars
+        orderNumber,
       },
       // Collects full name + billing address on the Stripe-hosted page.
       billing_address_collection: 'required',

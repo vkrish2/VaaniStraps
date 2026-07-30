@@ -19,8 +19,9 @@ const PRICES = {
   'Evil Eye': 30,
   'Kundan': 30,
   'Sunrise Bliss': 30,
-  // 'Arm Cuff' is still a placeholder product in the catalog — add its
-  // real price here once it's a real listing, then it will be purchasable.
+  'Arm Cuff - Emerald': 12,
+  'Arm Cuff - Gold': 12,
+  'Arm Cuff - White Stone': 12,
 };
 
 module.exports = { PRICES };
