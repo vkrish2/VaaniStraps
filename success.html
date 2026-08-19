@@ -17,7 +17,7 @@
     <ul class="nav-links">
       <li><a href="index.html">Home</a></li>
       <li><a href="products.html">Collections</a></li>
-      <li><a href="about.html">About Us</a></li>
+      <li><a href="about.html">Our Story</a></li>
       <li><a href="cart.html" class="cart-link">Cart <span class="cart-count" id="cart-count">0</span></a></li>
     </ul>
   </div>
@@ -28,6 +28,7 @@
     <div class="cart-empty">
       <span class="eyebrow">Thank You</span>
       <h1 style="margin: 14px 0 18px;">Your order is confirmed</h1>
+      <p id="order-number-line" class="order-number-line" style="display: none;">Order Number: <strong id="order-number-value"></strong></p>
       <p>We've received your order and payment. A confirmation email is on its way, and we'll be in touch once it ships.</p>
       <div class="btn-row" style="justify-content: center; margin-top: 28px;">
         <a href="products.html" class="btn btn-primary">Keep Shopping</a>
@@ -48,7 +49,7 @@
       <div>
         <h4>Shop</h4>
         <a href="products.html">All Products</a>
-        <a href="about.html">About Us</a>
+        <a href="about.html">Our Story</a>
       </div>
       <div>
         <h4>Contact</h4>
@@ -66,6 +67,18 @@
   // The cart was already paid for and confirmed by Stripe — clear it so it
   // doesn't linger in the browser and get accidentally re-ordered.
   try { localStorage.removeItem('vaani_cart_v1'); } catch (e) {}
+
+  const sessionId = new URLSearchParams(window.location.search).get('session_id');
+  if (sessionId) {
+    fetch(`/.netlify/functions/get-order?session_id=${encodeURIComponent(sessionId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || !data.orderNumber) return;
+        document.getElementById('order-number-value').textContent = data.orderNumber;
+        document.getElementById('order-number-line').style.display = 'block';
+      })
+      .catch((err) => console.error('Could not load order number:', err));
+  }
 </script>
 <script src="script.js"></script>
 </body>

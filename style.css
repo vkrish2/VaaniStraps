@@ -144,10 +144,12 @@ img { max-width: 100%; display: block; }
   display: grid;
   grid-template-columns: 1.6fr 1fr;
   gap: 56px;
-  align-items: end;
+  align-items: center;
 }
 .hero h1 {
-  font-size: clamp(2.6rem, 5.5vw, 4.4rem);
+  font-family: 'Alex Brush', cursive;
+  color: var(--brass-bright);
+  font-size: clamp(1.40rem, 2.95vw, 2.33rem);
   line-height: 1.05;
 }
 .hero h1 em {
@@ -386,14 +388,13 @@ img { max-width: 100%; display: block; }
 /* ---------- About page ---------- */
 .story {
   padding: 80px 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 64px;
-  align-items: center;
   border-bottom: 1px solid var(--card-line);
 }
 .story-image {
   aspect-ratio: 4/5;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto 48px;
   background: linear-gradient(160deg, var(--bg-deep), var(--card));
   border: 1px solid var(--card-line);
   display: flex;
@@ -403,9 +404,29 @@ img { max-width: 100%; display: block; }
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  overflow: hidden;
+}
+.story-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 .story h2 { font-size: clamp(1.8rem, 3.5vw, 2.4rem); margin-bottom: 20px; }
 .story p { color: var(--ivory-dim); margin-bottom: 16px; }
+.story-welcome-top {
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-size: 1.3rem;
+  color: var(--ivory);
+  margin-bottom: 24px;
+}
+.story-intro {
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--ivory-dim);
+  margin-bottom: 16px;
+}
 .pull-quote {
   font-family: 'Fraunces', serif;
   font-style: italic;
@@ -415,10 +436,23 @@ img { max-width: 100%; display: block; }
   padding-left: 24px;
   margin: 30px 0;
 }
-@media (max-width: 720px) {
-  .story { grid-template-columns: 1fr; }
+.story-list { list-style: none; padding: 0; margin: 0 0 16px 32px; }
+.story-list li {
+  color: var(--ivory-dim);
+  margin-bottom: 10px;
+  padding-left: 22px;
+  position: relative;
 }
-
+.story-list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.6em;
+  width: 8px;
+  height: 8px;
+  background: var(--brass);
+  border-radius: 50%;
+}
 .values {
   padding: 80px 0;
   display: grid;
@@ -544,6 +578,7 @@ footer {
   padding: 60px 0;
 }
 .cart-empty p { color: var(--ivory-dim); margin-bottom: 24px; font-size: 1.05rem; }
+.order-number-line { color: var(--brass-bright); font-weight: 700; margin-bottom: 8px; }
 
 .cart-content {
   display: grid;
@@ -690,6 +725,30 @@ footer {
   text-align: center;
 }
 .checkout-error.visible { display: block; }
+
+/* ---------- Shipping page ---------- */
+.shipping-form {
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius);
+  background: var(--card);
+  padding: 28px 26px;
+}
+.shipping-form-title {
+  font-size: 1.1rem;
+  margin: 0 0 18px;
+}
+.shipping-method {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: 14px 16px;
+  cursor: pointer;
+}
+.shipping-method-name { flex: 1; font-size: 0.9rem; }
+.shipping-method-price { font-weight: 700; color: var(--brass-bright); }
 
 /* ---------- Sizing guide link on product cards ---------- */
 .sizing-link {

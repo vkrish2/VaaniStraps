@@ -24,4 +24,7 @@ const PRICES = {
   'Arm Cuff - White Stone': 12,
 };
 
-module.exports = { PRICES };
+// Flat-rate USPS shipping fee, in US dollars, added to every order.
+const SHIPPING_FEE = 3;
+
+module.exports = { PRICES, SHIPPING_FEE };

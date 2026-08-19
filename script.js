@@ -328,57 +328,90 @@ function wireCheckoutButton() {
   const checkoutBtn = document.getElementById('checkout-btn');
   if (!checkoutBtn) return; // not on the cart page
 
-  checkoutBtn.addEventListener('click', async () => {
+  checkoutBtn.addEventListener('click', () => {
     clearCheckoutError();
-    const cart = getCart();
-
-    if (!cart.length) {
+    if (!getCart().length) {
       showCheckoutError('Your cart is empty.');
       return;
     }
+    window.location.href = 'shipping.html';
+  });
+}
 
-    const originalText = checkoutBtn.textContent;
-    checkoutBtn.disabled = true;
-    checkoutBtn.textContent = 'Redirecting to secure checkout…';
+/* ---------------------------------------------
+   Shipping page: collect shipping details, add
+   the flat shipping fee, then hand off to Stripe.
+---------------------------------------------- */
+const SHIPPING_FEE = 3;
 
+async function startCheckout(cart, button) {
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Redirecting to secure checkout…';
+
+  try {
+    const response = await fetch('/.netlify/functions/create-checkout-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: cart.map((item) => ({
+          name: item.name,
+          size: item.size,
+          qty: item.qty,
+          image: item.image,
+        })),
+      }),
+    });
+
+    let data;
     try {
-      const response = await fetch('/.netlify/functions/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          items: cart.map((item) => ({
-            name: item.name,
-            size: item.size,
-            qty: item.qty,
-            image: item.image,
-          })),
-        }),
-      });
-
-      let data;
-      try {
-        data = await response.json();
-      } catch (parseErr) {
-        // A non-JSON response (usually an HTML 404 page) means the
-        // serverless function isn't actually running — most likely this
-        // site is being served by a plain static server instead of
-        // `netlify dev` or a real Netlify deploy.
-        throw new Error(
-          'Checkout isn\'t available yet — the site needs to be running via Netlify (netlify dev locally, or deployed on Netlify) for payments to work.'
-        );
-      }
-
-      if (!response.ok || !data.url) {
-        throw new Error(data.error || 'Could not start checkout. Please try again.');
-      }
-
-      window.location.href = data.url;
-    } catch (err) {
-      console.error('Checkout error:', err);
-      showCheckoutError(err.message || 'Something went wrong. Please try again.');
-      checkoutBtn.disabled = false;
-      checkoutBtn.textContent = originalText;
+      data = await response.json();
+    } catch (parseErr) {
+      // A non-JSON response (usually an HTML 404 page) means the
+      // serverless function isn't actually running — most likely this
+      // site is being served by a plain static server instead of
+      // `netlify dev` or a real Netlify deploy.
+      throw new Error(
+        'Checkout isn\'t available yet — the site needs to be running via Netlify (netlify dev locally, or deployed on Netlify) for payments to work.'
+      );
     }
+
+    if (!response.ok || !data.url) {
+      throw new Error(data.error || 'Could not start checkout. Please try again.');
+    }
+
+    window.location.href = data.url;
+  } catch (err) {
+    console.error('Checkout error:', err);
+    showCheckoutError(err.message || 'Something went wrong. Please try again.');
+    button.disabled = false;
+    button.textContent = originalText;
+  }
+}
+
+function wireShippingPage() {
+  const form = document.getElementById('shipping-form');
+  if (!form) return; // not on the shipping page
+
+  const cart = getCart();
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
+
+  document.getElementById('shipping-item-count').textContent = totalQty;
+  document.getElementById('shipping-subtotal').textContent = formatPrice(subtotal);
+  document.getElementById('shipping-fee-display').textContent = formatPrice(SHIPPING_FEE);
+  document.getElementById('shipping-total').textContent = formatPrice(subtotal + SHIPPING_FEE);
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    clearCheckoutError();
+
+    if (!form.checkValidity()) {
+      form.reportValidity();
+      return;
+    }
+
+    startCheckout(getCart(), document.getElementById('shipping-next-btn'));
   });
 }
 
@@ -401,5 +434,6 @@ document.addEventListener('DOMContentLoaded', () => {
   wireImageToggles();
   wireCartPage();
   wireCheckoutButton();
+  wireShippingPage();
   updateCartCount();
 });

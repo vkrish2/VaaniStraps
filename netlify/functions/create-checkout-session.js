@@ -1,5 +1,5 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { PRICES } = require('./_lib/prices');
+const { PRICES, SHIPPING_FEE } = require('./_lib/prices');
 
 // Short human-friendly code (e.g. "VS-K2AZQ8XM") generated before checkout
 // so the same order can be found by eye in both Stripe and Airtable.
@@ -46,6 +46,18 @@ exports.handler = async (event) => {
         },
         quantity: qty,
       };
+    });
+
+    // Flat-rate USPS shipping, added as its own line item so it shows up
+    // separately in Stripe and in the Airtable order (which just mirrors
+    // whatever line items the Stripe session ends up with).
+    line_items.push({
+      price_data: {
+        currency: 'usd',
+        product_data: { name: 'Shipping (USPS)' },
+        unit_amount: Math.round(SHIPPING_FEE * 100),
+      },
+      quantity: 1,
     });
 
     const siteUrl = process.env.SITE_URL || `https://${event.headers.host}`;
