@@ -69,6 +69,15 @@ exports.handler = async (event) => {
       metadata: {
         orderNumber,
       },
+      // Also stamp the order number onto the resulting PaymentIntent/Charge —
+      // metadata on the Checkout Session alone doesn't propagate there, and
+      // that's the page you're actually on when issuing a refund, so it needs
+      // to be visible without clicking through to the session first.
+      payment_intent_data: {
+        metadata: {
+          orderNumber,
+        },
+      },
       // Collects full name + billing address on the Stripe-hosted page.
       billing_address_collection: 'required',
       // Collects a phone number on the Stripe-hosted page.
