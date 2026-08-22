@@ -514,14 +514,35 @@ img { max-width: 100%; display: block; }
 }
 .pull-quote-list li { margin-bottom: 4px; }
 .pull-quote-list li::marker { color: var(--brass); }
+.signature {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.signature p { margin-bottom: 0; }
+.signature-photo {
+  width: auto;
+  height: 160px;
+  border-radius: var(--radius);
+  object-fit: contain;
+  flex-shrink: 0;
+  border: 1px solid var(--brass);
+}
+@media (max-width: 480px) {
+  .signature { flex-direction: column; align-items: flex-start; }
+}
 .values {
   padding: 80px 0;
+}
+.values .wrap {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 40px;
 }
 @media (max-width: 720px) {
-  .values { grid-template-columns: 1fr; gap: 36px; }
+  .values .wrap { grid-template-columns: 1fr; gap: 36px; }
 }
 
 /* ---------- Footer ---------- */
