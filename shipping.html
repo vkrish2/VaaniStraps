@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shipping — Vaani Straps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a href="index.html" class="brand"><img src="images/vaani-icon.jpeg" alt="" class="brand-icon">Vaani Straps</a>
+    <button class="nav-toggle" aria-label="Toggle menu">&#9776;</button>
+    <ul class="nav-links">
+      <li><a href="index.html">Home</a></li>
+      <li><a href="products.html">Collections</a></li>
+      <li><a href="about.html">Our Story</a></li>
+      <li><a href="cart.html" class="cart-link">Cart <span class="cart-count" id="cart-count">0</span></a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="page-header">
+  <div class="wrap">
+    <h1>Shipping</h1>
+    <p>Choose your shipping method, then continue to secure payment.</p>
+  </div>
+</header>
+
+<section class="cart-section">
+  <div class="wrap">
+
+    <div id="shipping-content" class="cart-content">
+      <form id="shipping-form" class="shipping-form" novalidate>
+        <h2 class="shipping-form-title">Shipping Method</h2>
+        <label class="shipping-method">
+          <input type="radio" name="shippingMethod" value="usps" checked required>
+          <span class="shipping-method-name">USPS Standard Shipping</span>
+          <span class="shipping-method-price">$3.00</span>
+        </label>
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary btn-pay" id="shipping-next-btn">Next</button>
+        </div>
+        <p id="checkout-error" class="checkout-error" role="alert"></p>
+        <a href="cart.html" class="btn btn-outline btn-continue">Back to Cart</a>
+      </form>
+
+      <div class="cart-summary">
+        <div class="summary-row">
+          <span>Items</span>
+          <span id="shipping-item-count">0</span>
+        </div>
+        <div class="summary-row">
+          <span>Subtotal</span>
+          <span id="shipping-subtotal">$0.00</span>
+        </div>
+        <div class="summary-row">
+          <span>Shipping (USPS)</span>
+          <span id="shipping-fee-display">$3.00</span>
+        </div>
+        <div class="summary-row total">
+          <span>Total</span>
+          <span id="shipping-total">$0.00</span>
+        </div>
+        <p class="summary-note">Final total is confirmed on the secure payment page.</p>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <h4>Vaani Straps</h4>
+        <p class="tagline">Straps that deserve to be seen.</p>
+      </div>
+      <div>
+        <h4>Shop</h4>
+        <a href="products.html">All Products</a>
+        <a href="about.html">Our Story</a>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <p class="contact-row"><span class="contact-label">Email:</span><a href="mailto:vaanistraps@gmail.com">vaanistraps@gmail.com</a></p>
+        <p class="contact-row"><span class="contact-label">Instagram:</span><a href="https://instagram.com/vaani.straps" target="_blank" rel="noopener">@vaani.straps</a></p>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; 2026 Vaani Straps. All rights reserved.</span>
+    </div>
+  </div>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
