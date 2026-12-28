@@ -1,8 +1,13 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const { getSessionResult } = require('./_lib/inventory');
 
-// Looks up just enough about a completed Checkout Session for the success
-// page to display — never the full session (no need to expose customer
-// PII to the browser here).
+// Tells the success page how an order turned out — never the full session
+// (no need to expose customer PII to the browser here).
+//
+// Response: { status, orderNumber, shortItems? }
+//   status: "pending"   — payment done, webhook hasn't decided yet (page polls)
+//           "confirmed" — stock taken and card charged
+//           "rejected"  — something sold out; card hold released, not charged
 exports.handler = async (event) => {
   if (event.httpMethod !== 'GET') {
     return { statusCode: 405, body: 'Method Not Allowed' };
@@ -16,13 +21,25 @@ exports.handler = async (event) => {
   try {
     const session = await stripe.checkout.sessions.retrieve(sessionId);
 
-    if (session.payment_status !== 'paid') {
+    // With manual capture a finished checkout is "unpaid" (authorized only)
+    // until the webhook captures it, so check the session is complete instead.
+    if (session.status !== 'complete') {
       return { statusCode: 404, body: JSON.stringify({ error: 'Order not found.' }) };
+    }
+
+    const result = await getSessionResult(sessionId);
+    const body = {
+      status: result ? result.outcome : 'pending',
+      orderNumber: session.metadata?.orderNumber || '',
+    };
+    if (result?.outcome === 'rejected') {
+      body.shortItems = (result.short_items || []).map(({ product, size }) => ({ product, size }));
     }
 
     return {
       statusCode: 200,
-      body: JSON.stringify({ orderNumber: session.metadata?.orderNumber || '' }),
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      body: JSON.stringify(body),
     };
   } catch (err) {
     console.error('get-order error:', err);

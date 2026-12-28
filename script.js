@@ -124,6 +124,101 @@ function readProductCard(card) {
   return { name, price, image, size, qty };
 }
 
+/* ---------------------------------------------
+   Stock
+   Loaded from netlify/functions/stock. If it can't be loaded
+   (e.g. plain static server), the site behaves as before and
+   the server-side check at checkout still applies.
+---------------------------------------------- */
+let stockData = null; // { threshold, stock: { product: { size: { status, left } } } }
+
+async function loadStock() {
+  try {
+    const res = await fetch('/.netlify/functions/stock', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    stockData = data && data.stock ? data : null;
+  } catch (err) {
+    stockData = null;
+  }
+  return stockData;
+}
+
+// { status: 'in_stock' | 'low' | 'sold_out', left } — or null if unknown.
+function stockFor(name, size) {
+  if (!stockData) return null;
+  return stockData.stock[name]?.[size] || { status: 'sold_out', left: 0 };
+}
+
+function qtyInCart(name, size) {
+  const line = getCart().find((item) => item.key === makeLineKey(name, size));
+  return line ? line.qty : 0;
+}
+
+// The most of this item the shopper can still add (Infinity when plenty / unknown).
+function remainingAddable(name, size) {
+  const s = stockFor(name, size);
+  if (!s || s.status === 'in_stock') return Infinity;
+  return Math.max(0, (s.left || 0) - qtyInCart(name, size));
+}
+
+function stockLabel(s) {
+  if (!s) return { text: '', cls: '' };
+  if (s.status === 'sold_out') return { text: 'Sold out', cls: 'sold-out' };
+  if (s.status === 'low') return { text: `Only ${s.left} left`, cls: 'low' };
+  return { text: 'In stock', cls: 'in-stock' };
+}
+
+function updateCardStock(card) {
+  if (!stockData) return;
+  const { name, size } = readProductCard(card);
+  const s = stockFor(name, size);
+
+  let statusEl = card.querySelector('.stock-status');
+  if (!statusEl) {
+    statusEl = document.createElement('p');
+    statusEl.className = 'stock-status';
+    statusEl.setAttribute('aria-live', 'polite');
+    const btnRow = card.querySelector('.btn-row');
+    btnRow?.parentElement.insertBefore(statusEl, btnRow);
+  }
+  const { text, cls } = stockLabel(s);
+  statusEl.textContent = text;
+  statusEl.className = `stock-status ${cls}`;
+
+  const btn = card.querySelector('.btn-add-cart');
+  if (btn) {
+    btn.disabled = s.status === 'sold_out';
+    btn.textContent = s.status === 'sold_out' ? 'Sold Out' : 'Add to Cart';
+  }
+
+  // Mark sold-out sizes in the dropdown so shoppers can see at a glance.
+  card.querySelectorAll('.size-select option').forEach((opt) => {
+    if (opt.dataset.baseLabel === undefined) opt.dataset.baseLabel = opt.textContent;
+    const optStock = stockFor(name, opt.value);
+    opt.textContent = optStock.status === 'sold_out' ? `${opt.dataset.baseLabel} — Sold out` : opt.dataset.baseLabel;
+  });
+}
+
+async function wireProductStock() {
+  const cards = document.querySelectorAll('.product-card');
+  if (!cards.length) return; // not on the products page
+
+  cards.forEach((card) => {
+    card.querySelector('.size-select')?.addEventListener('change', () => updateCardStock(card));
+  });
+
+  if (await loadStock()) cards.forEach(updateCardStock);
+}
+
+function flashStatus(card, message) {
+  const statusEl = card.querySelector('.stock-status');
+  if (!statusEl) return;
+  statusEl.textContent = message;
+  statusEl.className = 'stock-status low';
+  setTimeout(() => updateCardStock(card), 2500);
+}
+
 function wireAddToCartButtons() {
   document.querySelectorAll('.btn-add-cart').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -131,9 +226,21 @@ function wireAddToCartButtons() {
       const card = btn.closest('.product-card');
       if (!card) return;
 
-      addToCart(readProductCard(card));
+      const item = readProductCard(card);
+      const canAdd = remainingAddable(item.name, item.size);
+      if (canAdd <= 0) {
+        const s = stockFor(item.name, item.size);
+        flashStatus(card, s.status === 'sold_out' ? 'Sold out' : `All ${s.left} available are already in your cart`);
+        return;
+      }
+      if (item.qty > canAdd) {
+        item.qty = canAdd;
+        flashStatus(card, `Only ${canAdd} more available — added ${canAdd}`);
+      }
 
-      const originalText = btn.textContent;
+      addToCart(item);
+
+      const originalText = 'Add to Cart';
       btn.textContent = 'Added ✓';
       btn.classList.add('btn-added');
       setTimeout(() => {
@@ -242,6 +349,35 @@ function renderCart() {
   cart.forEach((item) => itemsEl.appendChild(renderCartRow(item)));
 
   updateCartTotals(cart);
+  markCartStockProblems();
+}
+
+// Lines whose quantity exceeds what's known to be on hand.
+function cartStockProblems() {
+  if (!stockData) return [];
+  return getCart()
+    .map((item) => ({ item, s: stockFor(item.name, item.size) }))
+    .filter(({ item, s }) => s.status === 'sold_out' || (s.status === 'low' && item.qty > s.left));
+}
+
+function markCartStockProblems() {
+  const problems = cartStockProblems();
+  document.querySelectorAll('.cart-row').forEach((row) => {
+    row.querySelector('.cart-row-stock')?.remove();
+    const p = problems.find(({ item }) => item.key === row.dataset.key);
+    if (!p) return;
+    const note = document.createElement('span');
+    note.className = 'cart-row-stock';
+    note.textContent = p.s.status === 'sold_out' ? 'Sold out — please remove' : `Only ${p.s.left} left — please reduce`;
+    row.querySelector('.cart-row-name')?.appendChild(note);
+  });
+
+  if (problems.length) {
+    showCheckoutError('Some items in your cart are no longer available in that quantity. Please update your cart.');
+  } else {
+    clearCheckoutError();
+  }
+  return problems;
 }
 
 function updateCartTotals(cart) {
@@ -278,6 +414,9 @@ function wireCartPage() {
   if (!itemsEl) return; // not on the cart page
 
   renderCart();
+  loadStock().then((data) => {
+    if (data) markCartStockProblems();
+  });
 
   // Event delegation: one set of listeners for all current & future rows
   itemsEl.addEventListener('click', (e) => {
@@ -335,12 +474,17 @@ function wireCheckoutButton() {
   const checkoutBtn = document.getElementById('checkout-btn');
   if (!checkoutBtn) return; // not on the cart page
 
-  checkoutBtn.addEventListener('click', () => {
+  checkoutBtn.addEventListener('click', async () => {
     clearCheckoutError();
     if (!getCart().length) {
       showCheckoutError('Your cart is empty.');
       return;
     }
+    // Re-check with fresh numbers — stock may have changed since the page loaded.
+    checkoutBtn.disabled = true;
+    await loadStock();
+    checkoutBtn.disabled = false;
+    if (markCartStockProblems().length) return;
     window.location.href = 'shipping.html';
   });
 }
@@ -431,6 +575,7 @@ document.addEventListener('DOMContentLoaded', () => {
   wireQuantitySteppers();
   wireSizingGuideLinks();
   wireAddToCartButtons();
+  wireProductStock();
   wireCartPage();
   wireCheckoutButton();
   wireShippingPage();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Order Confirmed — Vaani Straps</title>
+<title>Your Order — Vaani Straps</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -25,13 +25,39 @@
 
 <section class="cart-section">
   <div class="wrap">
-    <div class="cart-empty">
+    <div class="cart-empty" id="order-pending">
+      <span class="eyebrow">Thank You</span>
+      <h1 style="margin: 14px 0 18px;">Finalizing your order…</h1>
+      <p>We're confirming your items are in stock. This only takes a moment — please don't close this page.</p>
+    </div>
+
+    <div class="cart-empty" id="order-confirmed" style="display: none;">
       <span class="eyebrow">Thank You</span>
       <h1 style="margin: 14px 0 18px;">Your order is confirmed</h1>
       <p id="order-number-line" class="order-number-line" style="display: none;">Order Number: <strong id="order-number-value"></strong></p>
       <p>We've received your order and payment. A confirmation email is on its way, and we'll be in touch once it ships.</p>
       <div class="btn-row" style="justify-content: center; margin-top: 28px;">
         <a href="products.html" class="btn btn-primary">Keep Shopping</a>
+        <a href="index.html" class="btn btn-outline">Back Home</a>
+      </div>
+    </div>
+
+    <div class="cart-empty" id="order-rejected" style="display: none;">
+      <span class="eyebrow">We're Sorry</span>
+      <h1 style="margin: 14px 0 18px;">An item sold out</h1>
+      <p>Someone else checked out with the last of <span id="short-items-text">an item in your order</span> moments before you did, so we couldn't complete your order.</p>
+      <p><strong>Your card has not been charged.</strong> The temporary hold on your card has been released (some banks take a few days to remove it from your statement).</p>
+      <div class="btn-row" style="justify-content: center; margin-top: 28px;">
+        <a href="products.html" class="btn btn-primary">Back to Collections</a>
+        <a href="cart.html" class="btn btn-outline">View Cart</a>
+      </div>
+    </div>
+
+    <div class="cart-empty" id="order-slow" style="display: none;">
+      <span class="eyebrow">Thank You</span>
+      <h1 style="margin: 14px 0 18px;">We've received your order</h1>
+      <p>It's taking a little longer than usual to finalize. We'll email you to confirm — you won't be charged unless your order is confirmed.</p>
+      <div class="btn-row" style="justify-content: center; margin-top: 28px;">
         <a href="index.html" class="btn btn-outline">Back Home</a>
       </div>
     </div>
@@ -63,21 +89,79 @@
 </footer>
 
 <script>
-  // The cart was already paid for and confirmed by Stripe — clear it so it
-  // doesn't linger in the browser and get accidentally re-ordered.
-  try { localStorage.removeItem('vaani_cart_v1'); } catch (e) {}
-
+  // Stripe has authorized the payment; our webhook now checks stock and
+  // either captures it (confirmed) or releases the hold (rejected).
+  // Poll until it has decided.
+(function () {
+  const CART_KEY = 'vaani_cart_v1';
   const sessionId = new URLSearchParams(window.location.search).get('session_id');
-  if (sessionId) {
+  const sections = ['order-pending', 'order-confirmed', 'order-rejected', 'order-slow'];
+
+  function showSection(id) {
+    sections.forEach((s) => {
+      document.getElementById(s).style.display = s === id ? 'block' : 'none';
+    });
+  }
+
+  // Changing localStorage directly doesn't update the menu's cart number, so
+  // do it here. (If script.js hasn't loaded yet, it sets the number itself.)
+  function refreshCartBadge() {
+    if (typeof updateCartCount === 'function') updateCartCount();
+  }
+
+  function clearCart() {
+    try { localStorage.removeItem(CART_KEY); } catch (e) {}
+    refreshCartBadge();
+  }
+
+  function removeShortItemsFromCart(shortItems) {
+    try {
+      const cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+      const shortKeys = new Set(shortItems.map((i) => `${i.product}__${i.size}`));
+      localStorage.setItem(CART_KEY, JSON.stringify(cart.filter((i) => !shortKeys.has(`${i.name}__${i.size}`))));
+    } catch (e) {}
+    refreshCartBadge();
+  }
+
+  const MAX_ATTEMPTS = 20; // ~30 seconds
+  let attempts = 0;
+
+  function poll() {
+    attempts += 1;
     fetch(`/.netlify/functions/get-order?session_id=${encodeURIComponent(sessionId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!data || !data.orderNumber) return;
-        document.getElementById('order-number-value').textContent = data.orderNumber;
-        document.getElementById('order-number-line').style.display = 'block';
+        if (data && data.status === 'confirmed') {
+          // Paid and confirmed — clear the cart so it isn't re-ordered by accident.
+          clearCart();
+          if (data.orderNumber) {
+            document.getElementById('order-number-value').textContent = data.orderNumber;
+            document.getElementById('order-number-line').style.display = 'block';
+          }
+          showSection('order-confirmed');
+        } else if (data && data.status === 'rejected') {
+          const names = (data.shortItems || []).map((i) => `${i.product} (${i.size})`);
+          if (names.length) document.getElementById('short-items-text').textContent = names.join(', ');
+          // Keep the rest of the cart so they can try again without the sold-out item(s).
+          removeShortItemsFromCart(data.shortItems || []);
+          showSection('order-rejected');
+        } else if (attempts < MAX_ATTEMPTS) {
+          setTimeout(poll, 1500);
+        } else {
+          clearCart();
+          showSection('order-slow');
+        }
       })
-      .catch((err) => console.error('Could not load order number:', err));
+      .catch((err) => {
+        console.error('Could not load order status:', err);
+        if (attempts < MAX_ATTEMPTS) setTimeout(poll, 1500);
+        else showSection('order-slow');
+      });
   }
+
+  if (sessionId) poll();
+  else showSection('order-slow');
+})();
 </script>
 <script src="script.js"></script>
 </body>

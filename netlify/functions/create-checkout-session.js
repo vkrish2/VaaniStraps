@@ -1,5 +1,6 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { PRICES, SHIPPING_FEE } = require('./_lib/prices');
+const { findShortItems } = require('./_lib/inventory');
 
 // Short human-friendly code (e.g. "VS-K2AZQ8XM") generated before checkout
 // so the same order can be found by eye in both Stripe and Airtable.
@@ -26,38 +27,57 @@ exports.handler = async (event) => {
   }
 
   try {
-    const line_items = items.map((item) => {
-      const unitPrice = PRICES[item.name];
-
-      if (unitPrice === undefined) {
+    const cleaned = items.map((item) => {
+      if (PRICES[item.name] === undefined) {
         throw new Error(`"${item.name}" is not available for purchase right now.`);
       }
+      return {
+        product: item.name,
+        size: String(item.size || ''),
+        qty: Math.max(1, Math.min(20, parseInt(item.qty, 10) || 1)),
+      };
+    });
 
-      const qty = Math.max(1, Math.min(20, parseInt(item.qty, 10) || 1));
+    // Soft stock check so shoppers find out *before* paying. Nothing is held
+    // here — the webhook makes the final, atomic decision after payment.
+    const short = await findShortItems(cleaned);
+    if (short.length) {
+      return {
+        statusCode: 409,
+        body: JSON.stringify({
+          error: `Sorry, some items in your cart are no longer available: ${short
+            .map((s) =>
+              s.available === null
+                ? `${s.product} (${s.size}) isn't a size we carry`
+                : s.available > 0
+                ? `${s.product} (${s.size}) — only ${s.available} left`
+                : `${s.product} (${s.size}) — sold out`
+            )
+            .join('; ')}. Please update your cart.`,
+          short,
+        }),
+      };
+    }
+
+    const line_items = cleaned.map(({ product, size, qty }) => {
+      const unitPrice = PRICES[product];
 
       return {
         price_data: {
           currency: 'usd',
           product_data: {
-            name: `${item.name} — Size ${item.size || 'S'}`,
+            name: `${product} — Size ${size}`,
+            // Read back by the webhook to know exactly which stock row to take.
+            metadata: { product, size },
           },
           // Stripe wants the smallest currency unit (cents), never a float dollar amount.
           unit_amount: Math.round(unitPrice * 100),
+          // Prices are pre-tax; Stripe Tax adds sales tax on top. The product
+          // tax category comes from the default set in Dashboard → Tax settings.
+          tax_behavior: 'exclusive',
         },
         quantity: qty,
       };
-    });
-
-    // Flat-rate USPS shipping, added as its own line item so it shows up
-    // separately in Stripe and in the Airtable order (which just mirrors
-    // whatever line items the Stripe session ends up with).
-    line_items.push({
-      price_data: {
-        currency: 'usd',
-        product_data: { name: 'Shipping (USPS)' },
-        unit_amount: Math.round(SHIPPING_FEE * 100),
-      },
-      quantity: 1,
     });
 
     const siteUrl = process.env.SITE_URL || `https://${event.headers.host}`;
@@ -77,13 +97,35 @@ exports.handler = async (event) => {
         metadata: {
           orderNumber,
         },
+        // Only authorize the card here. The webhook captures the money once
+        // it has taken the stock, or cancels the hold (customer is never
+        // charged) if something sold out in the meantime.
+        capture_method: 'manual',
       },
       // Collects full name + billing address on the Stripe-hosted page.
       billing_address_collection: 'required',
       // Collects a phone number on the Stripe-hosted page.
       phone_number_collection: { enabled: true },
       // Collects a shipping address. Add more countries as you expand where you ship.
+      // Stripe Tax uses this address to pick the right state/city rate.
       shipping_address_collection: { allowed_countries: ['US'] },
+      // Flat-rate USPS shipping as a real Stripe shipping rate (not a product
+      // line item) so Stripe Tax treats it as shipping — some states, incl.
+      // Washington, tax shipping charges and some don't.
+      shipping_options: [
+        {
+          shipping_rate_data: {
+            type: 'fixed_amount',
+            display_name: 'USPS Standard Shipping',
+            fixed_amount: { amount: Math.round(SHIPPING_FEE * 100), currency: 'usd' },
+            tax_behavior: 'exclusive',
+            tax_code: 'txcd_92010001', // Stripe's tax code for shipping
+          },
+        },
+      ],
+      // Calculate and collect sales tax via Stripe Tax. Tax is only charged in
+      // states where a registration is added in Dashboard → Tax → Registrations.
+      automatic_tax: { enabled: true },
       success_url: `${siteUrl}/success.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${siteUrl}/cart.html`,
     });

@@ -216,9 +216,6 @@ img { max-width: 100%; display: block; }
 .btn-add-cart {
   flex: 1;
   width: 100%;
-  cursor: default;
-  opacity: 0.7;
-  pointer-events: none;
 }
 
 /* ---------- Features strip ---------- */
@@ -806,4 +803,28 @@ footer {
 .btn-clear {
   width: 100%;
   margin-top: 14px;
+}
+
+/* ---------- Stock status ---------- */
+.stock-status {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin: 0 0 10px;
+  min-height: 1.2em;
+}
+.stock-status.in-stock { color: #3d6b48; }
+.stock-status.low { color: #a5541c; }
+.stock-status.sold-out { color: #b3261e; }
+.btn-add-cart:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+.cart-row-stock {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #b3261e;
+  margin-top: 2px;
 }

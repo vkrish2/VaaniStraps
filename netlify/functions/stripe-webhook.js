@@ -1,4 +1,5 @@
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+const { claimStockForSession, markAirtableSaved } = require('./_lib/inventory');
 
 exports.handler = async (event) => {
   const signature = event.headers['stripe-signature'];
@@ -31,23 +32,50 @@ exports.handler = async (event) => {
     // Re-fetch the session with customer_details expanded so we reliably
     // get name/email/phone/address regardless of which webhook payload version fired.
     const fullSession = await stripe.checkout.sessions.retrieve(session.id, {
-      expand: ['customer_details'],
+      expand: ['customer_details', 'payment_intent'],
     });
 
     // Pull the purchased items straight from Stripe's own record of the
     // session rather than round-tripping our own JSON through metadata —
     // metadata values cap at 500 characters, so a cart with enough distinct
     // items would silently truncate mid-JSON and fail to parse.
-    const lineItems = await stripe.checkout.sessions.listLineItems(session.id, { limit: 100 });
+    const lineItems = await stripe.checkout.sessions.listLineItems(session.id, {
+      limit: 100,
+      expand: ['data.price.product'],
+    });
+
+    // 1. Take the stock (all-or-nothing, once per session).
+    const result = await claimStockForSession({
+      sessionId: fullSession.id,
+      orderNumber: fullSession.metadata?.orderNumber || '',
+      items: lineItems.data.map(stockItemFromLineItem),
+    });
+    const confirmed = result.outcome === 'confirmed';
+
+    // 2. Capture the money, or release the card hold so the customer is
+    //    never charged for something we can't ship.
+    await settlePayment(fullSession.payment_intent, confirmed, fullSession.id);
+
+    // 3. Record the order in Airtable (skipped on a retried webhook that
+    //    already saved it).
+    if (result.airtable_saved) {
+      return { statusCode: 200, body: JSON.stringify({ received: true }) };
+    }
 
     const shippingAddress =
-      fullSession.shipping_details?.address || fullSession.customer_details?.address;
+      fullSession.shipping_details?.address ||
+      fullSession.collected_information?.shipping_details?.address ||
+      fullSession.customer_details?.address;
+
+    const cents = (n) => ((n || 0) / 100).toFixed(2);
 
     const order = {
       orderNumber: fullSession.metadata?.orderNumber || '',
       stripeSessionId: fullSession.id,
       createdAt: new Date().toISOString(),
-      amountTotal: (fullSession.amount_total / 100).toFixed(2),
+      amountShipping: cents(fullSession.total_details?.amount_shipping),
+      amountTax: cents(fullSession.total_details?.amount_tax),
+      amountTotal: cents(fullSession.amount_total),
       currency: (fullSession.currency || 'usd').toUpperCase(),
       customerName: fullSession.customer_details?.name || '',
       customerEmail: fullSession.customer_details?.email || '',
@@ -56,11 +84,12 @@ exports.handler = async (event) => {
       items: lineItems.data.map((li) => ({
         description: li.description,
         quantity: li.quantity,
-        lineTotal: (li.amount_total / 100).toFixed(2),
+        lineTotal: cents(li.amount_subtotal), // before tax
       })),
     };
 
-    await saveOrder(order);
+    await saveOrder(order, confirmed ? 'New' : 'Rejected – out of stock');
+    await markAirtableSaved(fullSession.id);
 
     return { statusCode: 200, body: JSON.stringify({ received: true }) };
   } catch (err) {
@@ -70,6 +99,43 @@ exports.handler = async (event) => {
     return { statusCode: 500, body: JSON.stringify({ error: 'Order processing failed.' }) };
   }
 };
+
+// Which stock row a Stripe line item belongs to. New sessions carry
+// { product, size } in the product metadata; the description parse is a
+// fallback for sessions created before that was added.
+function stockItemFromLineItem(li) {
+  const meta = li.price?.product?.metadata || {};
+  if (meta.product && meta.size) {
+    return { product: meta.product, size: meta.size, qty: li.quantity };
+  }
+  const m = /^(.*) — Size (.*)$/.exec(li.description || '');
+  return { product: m ? m[1] : li.description, size: m ? m[2] : '', qty: li.quantity };
+}
+
+async function settlePayment(paymentIntent, confirmed, sessionId) {
+  if (!paymentIntent || typeof paymentIntent !== 'object') {
+    throw new Error(`Session ${sessionId} has no payment intent`);
+  }
+  if (paymentIntent.status !== 'requires_capture') {
+    // Already captured/cancelled on an earlier delivery of this webhook
+    // (or created before manual capture was turned on) — nothing to do.
+    if (!confirmed && paymentIntent.status === 'succeeded') {
+      console.error(
+        `Order ${sessionId} was rejected for stock but payment ${paymentIntent.id} was already captured — refund it in Stripe.`
+      );
+    }
+    return;
+  }
+  if (confirmed) {
+    await stripe.paymentIntents.capture(paymentIntent.id, {}, { idempotencyKey: `capture-${sessionId}` });
+  } else {
+    await stripe.paymentIntents.cancel(
+      paymentIntent.id,
+      { cancellation_reason: 'abandoned' },
+      { idempotencyKey: `cancel-${sessionId}` }
+    );
+  }
+}
 
 function formatAddress(address) {
   if (!address) return '';
@@ -93,13 +159,18 @@ function formatAddress(address) {
 
    Expected Airtable columns (exact names, case-sensitive):
      Order Number | Stripe Session ID | Customer Name | Email | Phone |
-     Shipping Address | Items | Total | Currency | Created At |
-     Status | Tracking Number
+     Shipping Address | Items | Shipping | Tax | Total | Currency |
+     Created At | Status | Tracking Number
 
-   Status is set to "New" on creation. Update it (and Tracking Number)
-   by hand in Airtable as orders are packed and shipped.
+   Items line totals are before tax. Shipping and Tax are the order-level
+   amounts; Total is what the customer actually paid (items + shipping + tax).
+
+   Status is set to "New" on creation, or "Rejected – out of stock" when
+   an item sold out before payment finished (card hold released, customer
+   not charged — email them by hand for now). Update Status (and Tracking
+   Number) by hand in Airtable as orders are packed and shipped.
 --------------------------------------------------------------------- */
-async function saveOrder(order) {
+async function saveOrder(order, status) {
   const url = `https://api.airtable.com/v0/${process.env.AIRTABLE_BASE_ID}/${encodeURIComponent(
     process.env.AIRTABLE_TABLE_NAME
   )}`;
@@ -111,6 +182,9 @@ async function saveOrder(order) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
+      // Lets Airtable convert "4.21" into a number if the column is a
+      // Number/Currency field rather than text.
+      typecast: true,
       fields: {
         'Order Number': order.orderNumber,
         'Stripe Session ID': order.stripeSessionId,
@@ -119,10 +193,12 @@ async function saveOrder(order) {
         Phone: order.customerPhone,
         'Shipping Address': order.shippingAddress,
         Items: JSON.stringify(order.items),
+        Shipping: order.amountShipping,
+        Tax: order.amountTax,
         Total: order.amountTotal,
         Currency: order.currency,
         'Created At': order.createdAt,
-        Status: 'New',
+        Status: status,
       },
     }),
   });
