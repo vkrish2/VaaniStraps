@@ -1,9 +1,8 @@
 import { withLambda } from '@netlify/aws-lambda-compat';
 import Stripe from 'stripe';
-import inventory from './_lib/inventory.js';
+import { claimStockForSession, markAirtableSaved } from './_lib/inventory.mjs';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-const { claimStockForSession, markAirtableSaved } = inventory;
 
 export default withLambda(async (event) => {
   const signature = event.headers['stripe-signature'];

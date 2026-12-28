@@ -1,6 +1,6 @@
 // Shared stock helpers. Stock counts live in Netlify Database (Postgres);
 // see netlify/database/migrations for the tables.
-const { getDatabase } = require('@netlify/database');
+import { getDatabase } from '@netlify/database';
 
 let pool;
 function db() {
@@ -143,7 +143,7 @@ async function getSessionResult(sessionId) {
   return rows[0] || null;
 }
 
-module.exports = {
+export {
   db,
   getThreshold,
   getAllStock,

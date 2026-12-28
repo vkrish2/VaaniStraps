@@ -3,11 +3,11 @@
    Stored in localStorage so it survives navigating
    between pages and closing/reopening the tab.
    Prices stored here are for display only — the
-   server (netlify/functions/_lib/prices.js) decides
+   server (netlify/functions/_lib/prices.mjs) decides
    what is actually charged.
 ---------------------------------------------- */
 const CART_KEY = 'vaani_cart_v1';
-const SHIPPING_FEE = 3; // keep in sync with SHIPPING_FEE in _lib/prices.js
+const SHIPPING_FEE = 3; // keep in sync with SHIPPING_FEE in _lib/prices.mjs
 
 function getCart() {
   try {

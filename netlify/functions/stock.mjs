@@ -1,7 +1,6 @@
 import { withLambda } from '@netlify/aws-lambda-compat';
-import inventory from './_lib/inventory.js';
+import { getAllStock, getThreshold } from './_lib/inventory.mjs';
 
-const { getAllStock, getThreshold } = inventory;
 
 // Public stock status for the products and cart pages.
 // Exact counts are only revealed when stock is low ("Only 3 left");

@@ -1,11 +1,9 @@
 import { withLambda } from '@netlify/aws-lambda-compat';
 import Stripe from 'stripe';
-import prices from './_lib/prices.js';
-import inventory from './_lib/inventory.js';
+import { PRICES, SHIPPING_FEE } from './_lib/prices.mjs';
+import { findShortItems } from './_lib/inventory.mjs';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-const { PRICES, SHIPPING_FEE } = prices;
-const { findShortItems } = inventory;
 
 // Short human-friendly code (e.g. "VS-K2AZQ8XM") generated before checkout
 // so the same order can be found by eye in both Stripe and Airtable.

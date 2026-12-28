@@ -27,4 +27,4 @@ const PRICES = {
 // Flat-rate USPS shipping fee, in US dollars, added to every order.
 const SHIPPING_FEE = 3;
 
-module.exports = { PRICES, SHIPPING_FEE };
+export { PRICES, SHIPPING_FEE };

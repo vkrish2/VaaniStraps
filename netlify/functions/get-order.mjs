@@ -1,9 +1,8 @@
 import { withLambda } from '@netlify/aws-lambda-compat';
 import Stripe from 'stripe';
-import inventory from './_lib/inventory.js';
+import { getSessionResult } from './_lib/inventory.mjs';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-const { getSessionResult } = inventory;
 
 // Tells the success page how an order turned out — never the full session
 // (no need to expose customer PII to the browser here).

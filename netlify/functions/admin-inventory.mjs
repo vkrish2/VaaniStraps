@@ -1,8 +1,7 @@
 import { withLambda } from '@netlify/aws-lambda-compat';
 import crypto from 'node:crypto';
-import inventory from './_lib/inventory.js';
+import { db, getAllStock, getThreshold } from './_lib/inventory.mjs';
 
-const { db, getAllStock, getThreshold } = inventory;
 
 // Owner-only API behind the /admin page.
 //
