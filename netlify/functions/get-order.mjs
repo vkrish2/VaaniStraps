@@ -1,5 +1,9 @@
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { getSessionResult } = require('./_lib/inventory');
+import { withLambda } from '@netlify/aws-lambda-compat';
+import Stripe from 'stripe';
+import inventory from './_lib/inventory.js';
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+const { getSessionResult } = inventory;
 
 // Tells the success page how an order turned out — never the full session
 // (no need to expose customer PII to the browser here).
@@ -8,7 +12,7 @@ const { getSessionResult } = require('./_lib/inventory');
 //   status: "pending"   — payment done, webhook hasn't decided yet (page polls)
 //           "confirmed" — stock taken and card charged
 //           "rejected"  — something sold out; card hold released, not charged
-exports.handler = async (event) => {
+export default withLambda(async (event) => {
   if (event.httpMethod !== 'GET') {
     return { statusCode: 405, body: 'Method Not Allowed' };
   }
@@ -45,4 +49,4 @@ exports.handler = async (event) => {
     console.error('get-order error:', err);
     return { statusCode: 404, body: JSON.stringify({ error: 'Order not found.' }) };
   }
-};
+});

@@ -1,6 +1,11 @@
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { PRICES, SHIPPING_FEE } = require('./_lib/prices');
-const { findShortItems } = require('./_lib/inventory');
+import { withLambda } from '@netlify/aws-lambda-compat';
+import Stripe from 'stripe';
+import prices from './_lib/prices.js';
+import inventory from './_lib/inventory.js';
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+const { PRICES, SHIPPING_FEE } = prices;
+const { findShortItems } = inventory;
 
 // Short human-friendly code (e.g. "VS-K2AZQ8XM") generated before checkout
 // so the same order can be found by eye in both Stripe and Airtable.
@@ -10,7 +15,7 @@ function generateOrderNumber() {
   return `VS-${time}${rand}`;
 }
 
-exports.handler = async (event) => {
+export default withLambda(async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, body: 'Method Not Allowed' };
   }
@@ -141,4 +146,4 @@ exports.handler = async (event) => {
       body: JSON.stringify({ error: err.message || 'Could not start checkout.' }),
     };
   }
-};
+});

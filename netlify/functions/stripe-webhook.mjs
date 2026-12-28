@@ -1,7 +1,11 @@
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-const { claimStockForSession, markAirtableSaved } = require('./_lib/inventory');
+import { withLambda } from '@netlify/aws-lambda-compat';
+import Stripe from 'stripe';
+import inventory from './_lib/inventory.js';
 
-exports.handler = async (event) => {
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+const { claimStockForSession, markAirtableSaved } = inventory;
+
+export default withLambda(async (event) => {
   const signature = event.headers['stripe-signature'];
   // Netlify sometimes base64-encodes the raw body; Stripe's signature check
   // needs the exact raw bytes it sent, so decode first if needed.
@@ -98,7 +102,7 @@ exports.handler = async (event) => {
     console.error('Failed to process order:', err);
     return { statusCode: 500, body: JSON.stringify({ error: 'Order processing failed.' }) };
   }
-};
+});
 
 // Which stock row a Stripe line item belongs to. New sessions carry
 // { product, size } in the product metadata; the description parse is a

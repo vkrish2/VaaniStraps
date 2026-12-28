@@ -1,5 +1,8 @@
-const crypto = require('crypto');
-const { db, getAllStock, getThreshold } = require('./_lib/inventory');
+import { withLambda } from '@netlify/aws-lambda-compat';
+import crypto from 'node:crypto';
+import inventory from './_lib/inventory.js';
+
+const { db, getAllStock, getThreshold } = inventory;
 
 // Owner-only API behind the /admin page.
 //
@@ -37,7 +40,7 @@ const json = (statusCode, body, extraHeaders = {}) => ({
   body: JSON.stringify(body),
 });
 
-exports.handler = async (event) => {
+export default withLambda(async (event) => {
   if (!isAuthorized(event)) {
     return json(401, { error: 'Unauthorized' }, { 'WWW-Authenticate': 'Basic realm="Vaani Admin", charset="UTF-8"' });
   }
@@ -93,4 +96,4 @@ exports.handler = async (event) => {
     console.error('admin-inventory error:', err);
     return json(500, { error: 'Something went wrong talking to the database.' });
   }
-};
+});

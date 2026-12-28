@@ -5,7 +5,12 @@ const { getDatabase } = require('@netlify/database');
 let pool;
 function db() {
   // Created lazily so a function that never touches stock doesn't connect.
-  if (!pool) pool = getDatabase().pool;
+  if (!pool) {
+    pool = getDatabase().pool;
+    // The database sleeps when idle and drops open connections. Without this
+    // listener that would crash the function; the pool just reconnects.
+    pool.on('error', (err) => console.error('Idle database connection lost:', err.message));
+  }
   return pool;
 }
 

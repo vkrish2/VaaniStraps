@@ -1,4 +1,7 @@
-const { getAllStock, getThreshold } = require('./_lib/inventory');
+import { withLambda } from '@netlify/aws-lambda-compat';
+import inventory from './_lib/inventory.js';
+
+const { getAllStock, getThreshold } = inventory;
 
 // Public stock status for the products and cart pages.
 // Exact counts are only revealed when stock is low ("Only 3 left");
@@ -6,7 +9,7 @@ const { getAllStock, getThreshold } = require('./_lib/inventory');
 //
 // Response: { threshold, stock: { "<product>": { "<size>": { status, left } } } }
 //   status: "in_stock" | "low" | "sold_out";  left: number, or null when in_stock
-exports.handler = async (event) => {
+export default withLambda(async (event) => {
   if (event.httpMethod !== 'GET') {
     return { statusCode: 405, body: 'Method Not Allowed' };
   }
@@ -28,4 +31,4 @@ exports.handler = async (event) => {
     console.error('stock error:', err);
     return { statusCode: 500, body: JSON.stringify({ error: 'Could not load stock.' }) };
   }
-};
+});
