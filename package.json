@@ -1,0 +1,10 @@
+{
+  "name": "vaani-straps-site",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@netlify/aws-lambda-compat": "3.0.1",
+    "@netlify/database": "2.0.3",
+    "stripe": "^17.0.0"
+  }
+}

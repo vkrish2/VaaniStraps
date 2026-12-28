@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Inventory Admin — Vaani Straps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,500&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+  .admin-wrap { max-width: 900px; margin: 0 auto; padding: 40px 16px 80px; }
+  .admin-card {
+    border: 1px solid var(--card-line);
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+  .admin-card h2 { font-size: 1.15rem; margin-bottom: 6px; }
+  .admin-hint { color: var(--ivory-dim); font-size: 0.85rem; margin-bottom: 16px; }
+  .admin-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .admin-input {
+    font: inherit;
+    padding: 8px 10px;
+    border: 1px solid var(--card-line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--ivory);
+  }
+  .admin-table-scroll { overflow-x: auto; }
+  .admin-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .admin-table th, .admin-table td {
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--card-line);
+    text-align: center;
+  }
+  .admin-table th:first-child, .admin-table td:first-child { text-align: left; }
+  .admin-table thead th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ivory-dim); }
+  .admin-table input { width: 64px; text-align: center; }
+  .admin-table input.changed { border-color: var(--brass-bright); background: #fff7f8; font-weight: 700; }
+  .admin-table input.zero { color: #b3261e; }
+  .admin-table input.low { color: #a5541c; }
+  .admin-table .na { color: var(--card-line); }
+  .admin-msg { font-size: 0.88rem; margin-top: 12px; min-height: 1.3em; }
+  .admin-msg.ok { color: #3d6b48; }
+  .admin-msg.err { color: #b3261e; }
+  .admin-actions {
+    position: sticky; bottom: 0;
+    background: var(--bg);
+    padding: 14px 0;
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  }
+  .admin-legend { font-size: 0.8rem; color: var(--ivory-dim); }
+</style>
+</head>
+<body>
+
+<div class="admin-wrap">
+  <span class="eyebrow">Vaani Straps</span>
+  <h1 style="margin: 10px 0 24px;">Inventory</h1>
+
+  <!-- Sign in -->
+  <form class="admin-card" id="login-form">
+    <h2>Sign in</h2>
+    <p class="admin-hint">Use the site admin password.</p>
+    <div class="admin-row">
+      <input class="admin-input" type="password" id="password" autocomplete="current-password" placeholder="Password" required>
+      <button class="btn btn-primary" type="submit">Sign In</button>
+    </div>
+    <p class="admin-msg err" id="login-msg"></p>
+  </form>
+
+  <div id="admin-main" style="display: none;">
+    <div class="admin-card">
+      <h2>Low-stock alert</h2>
+      <p class="admin-hint">Shoppers see “Only N left” when a size has this many or fewer. Above it they just see “In stock”.</p>
+      <div class="admin-row">
+        <label for="threshold">Show “Only N left” at</label>
+        <input class="admin-input" type="number" id="threshold" min="0" max="1000" step="1" style="width: 80px;">
+        <span>or fewer</span>
+      </div>
+    </div>
+
+    <div class="admin-card">
+      <h2>Stock on hand</h2>
+      <p class="admin-hint">Type the number you physically have. Sales are taken off automatically; refunds and returns are not — add those back here.</p>
+      <div class="admin-table-scroll">
+        <table class="admin-table">
+          <thead><tr id="table-head"></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="admin-actions">
+      <button class="btn btn-primary" id="save-btn" type="button" disabled>Save Changes</button>
+      <button class="btn btn-outline" id="reload-btn" type="button">Reload</button>
+      <span class="admin-legend" id="dirty-count"></span>
+      <p class="admin-msg" id="save-msg" style="margin: 0; flex-basis: 100%;"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const API = '/.netlify/functions/admin-inventory';
+  const AUTH_KEY = 'vaani_admin_auth';
+  const SIZES = ['XS', 'S', 'M', 'L', 'One Size'];
+
+  let auth = null;
+  try { auth = sessionStorage.getItem(AUTH_KEY); } catch (e) {}
+
+  let loaded = { threshold: 5, items: [] }; // last values from the server
+
+  const $ = (id) => document.getElementById(id);
+
+  async function api(method, body) {
+    const res = await fetch(API, {
+      method,
+      headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) {}
+    if (res.status === 401) {
+      const err = new Error('Wrong password.');
+      err.unauthorized = true;
+      throw err;
+    }
+    if (!res.ok) throw new Error((data && data.error) || `Request failed (${res.status}).`);
+    return data;
+  }
+
+  function showLogin(message) {
+    auth = null;
+    try { sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
+    $('admin-main').style.display = 'none';
+    $('login-form').style.display = 'block';
+    $('login-msg').textContent = message || '';
+  }
+
+  function render(data) {
+    loaded = data;
+    $('threshold').value = data.threshold;
+    $('threshold').classList.remove('changed');
+
+    const products = [];
+    const byProduct = {};
+    for (const it of data.items) {
+      if (!byProduct[it.product]) { byProduct[it.product] = {}; products.push(it.product); }
+      byProduct[it.product][it.size] = it.qty;
+    }
+    const sizesUsed = SIZES.filter((s) => data.items.some((it) => it.size === s));
+
+    $('table-head').innerHTML = '<th>Product</th>' + sizesUsed.map((s) => `<th>${s}</th>`).join('');
+    const body = $('table-body');
+    body.innerHTML = '';
+    for (const product of products) {
+      const tr = document.createElement('tr');
+      const nameTd = document.createElement('td');
+      nameTd.textContent = product;
+      tr.appendChild(nameTd);
+      for (const size of sizesUsed) {
+        const td = document.createElement('td');
+        if (byProduct[product][size] === undefined) {
+          td.innerHTML = '<span class="na">—</span>';
+        } else {
+          const input = document.createElement('input');
+          input.type = 'number';
+          input.min = '0';
+          input.step = '1';
+          input.className = 'admin-input';
+          input.value = byProduct[product][size];
+          input.dataset.product = product;
+          input.dataset.size = size;
+          input.dataset.original = byProduct[product][size];
+          input.setAttribute('aria-label', `${product} ${size}`);
+          td.appendChild(input);
+        }
+        tr.appendChild(td);
+      }
+      body.appendChild(tr);
+    }
+    refreshState();
+  }
+
+  function stockInputs() {
+    return [...document.querySelectorAll('#table-body input')];
+  }
+
+  function refreshState() {
+    const threshold = parseInt($('threshold').value, 10);
+    let dirty = 0;
+    for (const input of stockInputs()) {
+      const v = parseInt(input.value, 10);
+      const changed = String(v) !== input.dataset.original;
+      input.classList.toggle('changed', changed);
+      input.classList.toggle('zero', v === 0);
+      input.classList.toggle('low', v > 0 && Number.isFinite(threshold) && v <= threshold);
+      if (changed) dirty += 1;
+    }
+    const thresholdChanged = String(threshold) !== String(loaded.threshold);
+    $('threshold').classList.toggle('changed', thresholdChanged);
+    if (thresholdChanged) dirty += 1;
+
+    $('save-btn').disabled = dirty === 0;
+    $('dirty-count').textContent = dirty ? `${dirty} unsaved change${dirty === 1 ? '' : 's'}` : '';
+  }
+
+  async function load() {
+    $('save-msg').textContent = '';
+    try {
+      render(await api('GET'));
+      $('login-form').style.display = 'none';
+      $('admin-main').style.display = 'block';
+    } catch (err) {
+      if (err.unauthorized) showLogin(auth ? 'Wrong password.' : '');
+      else showLogin(err.message);
+    }
+  }
+
+  async function save() {
+    const msg = $('save-msg');
+    msg.className = 'admin-msg';
+    msg.textContent = 'Saving…';
+
+    const body = {};
+    const threshold = parseInt($('threshold').value, 10);
+    if (String(threshold) !== String(loaded.threshold)) {
+      if (!Number.isInteger(threshold) || threshold < 0) {
+        msg.className = 'admin-msg err';
+        msg.textContent = 'The low-stock number must be 0 or more.';
+        return;
+      }
+      body.threshold = threshold;
+    }
+
+    const updates = [];
+    for (const input of stockInputs()) {
+      const raw = input.value.trim();
+      const v = raw === '' ? NaN : Number(raw);
+      if (String(v) === input.dataset.original) continue;
+      if (!Number.isInteger(v) || v < 0) {
+        msg.className = 'admin-msg err';
+        msg.textContent = `${input.dataset.product} (${input.dataset.size}) must be a whole number, 0 or more.`;
+        input.focus();
+        return;
+      }
+      updates.push({
+        product: input.dataset.product,
+        size: input.dataset.size,
+        qty: v,
+        expected: Number(input.dataset.original),
+      });
+    }
+    body.updates = updates;
+
+    $('save-btn').disabled = true;
+    try {
+      const result = await api('POST', body);
+      render(result);
+      if (result.conflicts && result.conflicts.length) {
+        msg.className = 'admin-msg err';
+        msg.textContent =
+          `Saved ${result.applied}, but these sold while you were editing, so they were NOT changed: ` +
+          result.conflicts.map((c) => `${c.product} (${c.size})`).join(', ') +
+          '. The table now shows the latest counts — re-enter those if needed.';
+      } else {
+        msg.className = 'admin-msg ok';
+        msg.textContent = 'Saved.';
+      }
+    } catch (err) {
+      if (err.unauthorized) return showLogin('Please sign in again.');
+      msg.className = 'admin-msg err';
+      msg.textContent = err.message;
+      refreshState();
+    }
+  }
+
+  $('login-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    // UTF-8 safe base64 of "admin:<password>"
+    const bytes = new TextEncoder().encode(`admin:${$('password').value}`);
+    auth = btoa(String.fromCharCode(...bytes));
+    try { sessionStorage.setItem(AUTH_KEY, auth); } catch (e) {}
+    $('password').value = '';
+    load();
+  });
+
+  $('table-body').addEventListener('input', refreshState);
+  $('threshold').addEventListener('input', refreshState);
+  $('save-btn').addEventListener('click', save);
+  $('reload-btn').addEventListener('click', () => {
+    if (!$('save-btn').disabled && !confirm('Discard unsaved changes?')) return;
+    load();
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (!$('save-btn').disabled) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  if (auth) load();
+})();
+</script>
+</body>
+</html>

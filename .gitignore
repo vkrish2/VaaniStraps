@@ -1,5 +1,13 @@
+# Environment files — hold Stripe/Airtable secrets, never commit.
 .env
-.env.local
+.env.*
 *.env
-# Local Netlify folder
+
+# Local Netlify folder (netlify dev build cache + local DB)
 .netlify
+
+# Installed dependencies — reinstall with `npm install`
+node_modules/
+
+# Stray Deno lockfile
+deno.lock
